@@ -11,6 +11,12 @@
   "license": "ISC",
   "type": "module",
   "devDependencies": {
-    "hardhat": "^3.25.0"
+    "@nomicfoundation/hardhat-toolbox-mocha-ethers": "^4.0.0",
+    "@types/node": "^26.6.12",
+    "hardhat": "^3.25.0",
+    "typescript": "^7.1.2"
+  },
+  "dependencies": {
+    "web3": "^4.16.0"
   }
 }
