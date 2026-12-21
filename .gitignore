@@ -1,0 +1,12 @@
+# Dependencies
+node_modules/
+
+# Hardhat
+artifacts/
+cache/
+coverage/
+
+# Environment variables
+.env
+.env.*
+!.env.example
