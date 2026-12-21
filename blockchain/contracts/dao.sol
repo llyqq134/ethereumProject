@@ -46,6 +46,8 @@ contract DAO {
     mapping(uint256 => mapping(uint256 => uint256)) private optionVotes;
 
     event MemberAdded(address indexed member, uint256 votes);
+    event FounderAdded(address indexed founder, uint256 votes);
+    event FounderRemoved(address indexed founder);
     event ProposalCreated(uint256 indexed proposalId, string description);
     event VoteCast(uint256 indexed proposalId, address indexed voter, uint256 option, uint256 weight);
     event ProposalFinalized(uint256 indexed proposalId);
@@ -88,6 +90,7 @@ contract DAO {
             totalVotingPower += initialVotes[i];
 
             emit MemberAdded(founder, initialVotes[i]);
+            emit FounderAdded(founder, initialVotes[i]);
         }
     }
 
@@ -97,6 +100,11 @@ contract DAO {
 
     function getVotingPower(address member) public view returns (uint256) {
         return votingPower[member];
+    }
+
+    // Возвращает актуальный список учредителей, имеющих ненулевой статус учредителя.
+    function getFounders() public view returns (address[] memory) {
+        return founders;
     }
 
     // Создание предложения
@@ -194,6 +202,20 @@ contract DAO {
         for (uint256 i = 0; i < options.length; i++) {
             results[i] = optionVotes[proposalId][i];
         }
+    }
+
+    // Голосование считается завершённым после дедлайна или голосования всех участников,
+    // даже если никто ещё не отправил транзакцию finalizeProposal().
+    function isProposalFinished(uint256 proposalId) public view returns (bool) {
+        require(proposalId < proposals.length, "Proposal not found");
+
+        Proposal storage proposal = proposals[proposalId];
+
+        return (
+            proposal.finalized ||
+            block.timestamp >= proposal.deadline ||
+            proposal.votesCast == proposal.eligibleVoters
+        );
     }
 
     function getProposalCount() public view returns (uint256) {
@@ -295,7 +317,6 @@ contract DAO {
     // Одобрение передачи голосов учредителем
     function approveVoteTransfer(uint256 transferId) public {
         require(transferId > 0 && transferId <= transferCount, "Not found");
-        require(isFounder[msg.sender], "Not a founder");
         require(!hasApproved[transferId][msg.sender], "Already approved");
 
         VoteTransfer storage transfer = voteTransfers[transferId];
@@ -342,19 +363,24 @@ contract DAO {
         votingPower[transfer.to] = transfer.amount;
 
         members.push(transfer.to);
+        founders.push(transfer.to);
         isMember[transfer.to] = true;
+        isFounder[transfer.to] = true;
 
-        // Если учредитель передал все голоса, удаляем его из участников
+        emit MemberAdded(transfer.to, transfer.amount);
+        emit FounderAdded(transfer.to, transfer.amount);
+
+        // При передаче всех голосов отправитель перестаёт быть активным участником
+        // и учредителем. Его право одобрить уже созданные заявки сохраняется
+        // в snapshot transferApprovalPower конкретной заявки.
         if (votingPower[transfer.from] == 0) {
             isMember[transfer.from] = false;
+            isFounder[transfer.from] = false;
 
-            for (uint256 i = 0; i < members.length; i++) {
-                if (members[i] == transfer.from) {
-                    members[i] = members[members.length - 1];
-                    members.pop();
-                    break;
-                }
-            }
+            _removeMember(transfer.from);
+            _removeFounder(transfer.from);
+
+            emit FounderRemoved(transfer.from);
         }
 
         // Общее количество голосов не меняется
@@ -410,6 +436,26 @@ contract DAO {
             transfer.executed,
             transfer.cancelled
         );
+    }
+
+    function _removeMember(address member) private {
+        for (uint256 i = 0; i < members.length; i++) {
+            if (members[i] == member) {
+                members[i] = members[members.length - 1];
+                members.pop();
+                return;
+            }
+        }
+    }
+
+    function _removeFounder(address founder) private {
+        for (uint256 i = 0; i < founders.length; i++) {
+            if (founders[i] == founder) {
+                founders[i] = founders[founders.length - 1];
+                founders.pop();
+                return;
+            }
+        }
     }
 
 }
