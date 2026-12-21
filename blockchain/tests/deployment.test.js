@@ -1,6 +1,6 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
-import { setupDAO } from "./helpers.js";
+import { setupDAO, expectRevert } from "./helpers.js";
 
 describe("Развёртывание DAO", () => {
     it("по адресу DAO есть код контракта", async (t) => {
@@ -45,19 +45,13 @@ describe("Развёртывание DAO", () => {
     it("конструктор отклоняет повторяющийся адрес", async (t) => {
         const { founders: [a, b], deploy } = await setupDAO(t);
 
-        await assert.rejects(deploy([a, b, a]), (error) => {
-            assert.match(error.cause?.message, /reverted with reason string 'Duplicate founder'/);
-            return true;
-        });
+        await expectRevert(deploy([a, b, a]), "Duplicate founder");
     });
 
     it("конструктор отклоняет нулевой адрес", async (t) => {
         const { founders: [a, b], deploy } = await setupDAO(t);
         const zero = "0x0000000000000000000000000000000000000000";
 
-        await assert.rejects(deploy([a, b, zero]), (error) => {
-            assert.match(error.cause?.message, /reverted with reason string 'Zero address'/);
-            return true;
-        });
+        await expectRevert(deploy([a, b, zero]), "Zero address");
     });
 });
