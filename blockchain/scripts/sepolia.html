@@ -42,7 +42,7 @@ async function init() {
     const web3 = new Web3(rpc); // Публичный Geth используется только для чтения и оценки газа.
     const from = founders[1];
     const check = el("check"), send = el("send");
-    const reset = () => { send.disabled = true; show("Проверь сеть и аккаунт заново."); };
+    const reset = () => { quote = null; send.disabled = true; show("Проверь сеть и аккаунт заново."); };
     ethereum.on("accountsChanged", reset);
     ethereum.on("chainChanged", reset);
 
@@ -56,21 +56,58 @@ async function init() {
         if (account?.toLowerCase() !== from.toLowerCase()) throw new Error("Выбери адрес второго учредителя.");
     }
 
+    // Все суммы считаем в wei, без округления через Number.
+    const eth = value => web3.utils.fromWei(value, "ether");
+    const gwei = value => web3.utils.fromWei(value, "gwei");
+    const hex = value => "0x" + value.toString(16);
+    let quote;
+
+    async function readBaseFee() {
+        const block = await web3.requestManager.send({
+            method: "eth_getBlockByNumber", params: ["latest", false]
+        });
+        if (block?.baseFeePerGas == null) throw new Error("RPC не вернул базовую ставку.");
+        return BigInt(block.baseFeePerGas);
+    }
+
+    function report(error) {
+        const message = error.cause?.message ?? error.message;
+        show(/503|syncing|fallbacks busy/i.test(message)
+            ? "RPC временно недоступен. Повтори оценку позже. " + message
+            : message);
+    }
+
     check.disabled = false;
     check.onclick = async () => {
         check.disabled = send.disabled = true;
+        quote = null;
         try {
             await ethereum.request({ method: "eth_requestAccounts" });
             await verifyWallet();
-            const gas = await web3.eth.estimateGas({ from, data });
-            const balance = await web3.eth.getBalance(from);
-            const price = await web3.eth.getGasPrice();
-            const eth = value => web3.utils.fromWei(value, "ether");
-            show("Баланс: " + eth(balance) + " ETH\nОценка газа: " + gas +
-                "\nОриентировочная комиссия: " + eth(gas * price) + " ETH\nПеред подписью сверь комиссию в MetaMask.");
-            send.disabled = balance < gas * price;
-            if (send.disabled) show(el("status").textContent + "\nПо текущей оценке баланса недостаточно.");
-        } catch (error) { show(error.message); }
+            show("Проверяем баланс и стоимость деплоя в Sepolia…");
+            const estimate = await web3.eth.estimateGas({ from, data });
+            const gas = (estimate * 110n + 99n) / 100n;
+            const base = await readBaseFee();
+            const tip = await web3.eth.getMaxPriorityFeePerGas();
+            const cap = 2n * base + tip;
+            const maximum = gas * cap;
+            const balance = await web3.eth.getBalance(from, "pending");
+            await verifyWallet();
+            show([
+                "Баланс: " + eth(balance) + " SepoliaETH",
+                "Оценка газа: " + estimate + " · лимит (+10%): " + gas,
+                "Базовая ставка: " + gwei(base) + " Gwei",
+                "Приоритет: " + gwei(tip) + " Gwei",
+                "Потолок цены газа: " + gwei(cap) + " Gwei",
+                "Оценка комиссии: " + eth(estimate * (base + tip)) + " SepoliaETH",
+                "Максимум по запросу: " + eth(maximum) + " SepoliaETH",
+                balance < maximum ? "Недостаточно средств." : "Сверь параметры в MetaMask перед подписью."
+            ].join("\n"));
+            if (balance >= maximum) {
+                quote = { gas, cap, tip, maximum, time: Date.now() };
+                send.disabled = false;
+            }
+        } catch (error) { report(error); }
         finally { check.disabled = false; }
     };
 
@@ -78,8 +115,19 @@ async function init() {
         check.disabled = send.disabled = true;
         let hash;
         try {
+            const q = quote;
+            const base = await readBaseFee();
+            const balance = await web3.eth.getBalance(from, "pending");
             await verifyWallet();
-            hash = await ethereum.request({ method:"eth_sendTransaction", params:[{ from, data }] });
+            if (!q || quote !== q || Date.now() - q.time > 60000 ||
+                base + q.tip > q.cap || balance < q.maximum) {
+                throw new Error("Оценка устарела или изменился баланс. Повтори шаг 1.");
+            }
+            const tx = {
+                from, data, value: "0x0", gas: hex(q.gas),
+                maxFeePerGas: hex(q.cap), maxPriorityFeePerGas: hex(q.tip)
+            };
+            hash = await ethereum.request({ method: "eth_sendTransaction", params: [tx] });
             link("Транзакция " + hash, "tx/" + hash);
             show("Ожидаем включения в блок. Не отправляй повторно.");
             let receipt;
@@ -104,7 +152,7 @@ async function init() {
             }
             show("DAO развёрнута. Байт-код, учредители и голоса 40/35/25 проверены.");
         } catch (error) {
-            show(error.message);
+            report(error);
             if (!hash) check.disabled = false;
         }
     };
