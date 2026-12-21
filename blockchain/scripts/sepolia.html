@@ -1,0 +1,114 @@
+<!doctype html>
+<html lang="ru">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>DAO · Деплой в Sepolia</title>
+<style>
+body{max-width:740px;margin:6vh auto;padding:0 20px;font:17px/1.6 system-ui;color:#17233c;background:#f4f7fc}
+main{background:white;border:1px solid #dce3ee;padding:24px;border-radius:16px}
+h1{line-height:1.2}small{color:#3759ae;font-weight:700}pre,a{overflow-wrap:anywhere;white-space:pre-wrap;font-size:15px}
+button{color:white;background:#264ba5;border:0;border-radius:8px;font:inherit;padding:10px 15px;margin:5px 0;cursor:pointer}
+button:disabled{background:#dce3ee;color:#4e5971;cursor:default}a{display:block;color:#264ba5}
+</style>
+<main>
+<small>ETHEREUM SEPOLIA · 11155111</small>
+<h1>Развёртывание DAO</h1>
+<p>Проверь порядок учредителей. Транзакцию оплачивает второй аккаунт.</p>
+<pre id="list"></pre>
+<button id="check" disabled>1. Подключить MetaMask и оценить газ</button>
+<button id="send" disabled>2. Запросить подпись деплоя</button>
+<pre id="status" role="status"></pre>
+<div id="links"></div>
+</main>
+<script src="/web3.js"></script>
+<script>
+const el = id => document.getElementById(id);
+const show = text => el("status").textContent = text;
+function link(label, path) {
+    const a = document.createElement("a");
+    a.href = "https://sepolia.etherscan.io/" + path;
+    a.textContent = label;
+    a.target = "_blank";
+    a.rel = "noopener";
+    el("links").append(a);
+}
+
+async function init() {
+    const { rpc, founders, abi, deployedBytecode, data } = await (await fetch("/dao.json")).json();
+    const weights = [40,35,25];
+    el("list").textContent = founders.map((a,i) => weights[i]+" голосов · "+a).join("\n");
+    if (!window.ethereum) throw new Error("Открой страницу в браузере с MetaMask.");
+    const wallet = new Web3(window.ethereum);
+    const web3 = new Web3(rpc); // Публичный Geth используется только для чтения и оценки газа.
+    const from = founders[1];
+    const check = el("check"), send = el("send");
+    const reset = () => { send.disabled = true; show("Проверь сеть и аккаунт заново."); };
+    ethereum.on("accountsChanged", reset);
+    ethereum.on("chainChanged", reset);
+
+    async function verifyWallet() {
+        if (await wallet.eth.getChainId() !== 11155111n) throw new Error("Выбери Ethereum Sepolia.");
+        if (await web3.eth.getChainId() !== 11155111n ||
+            !(await web3.eth.getNodeInfo()).startsWith("Geth/v1.")) {
+            throw new Error("Проверь RPC. Ожидался Geth в сети Sepolia.");
+        }
+        const [account] = await wallet.eth.getAccounts();
+        if (account?.toLowerCase() !== from.toLowerCase()) throw new Error("Выбери адрес второго учредителя.");
+    }
+
+    check.disabled = false;
+    check.onclick = async () => {
+        check.disabled = send.disabled = true;
+        try {
+            await ethereum.request({ method: "eth_requestAccounts" });
+            await verifyWallet();
+            const gas = await web3.eth.estimateGas({ from, data });
+            const balance = await web3.eth.getBalance(from);
+            const price = await web3.eth.getGasPrice();
+            const eth = value => web3.utils.fromWei(value, "ether");
+            show("Баланс: " + eth(balance) + " ETH\nОценка газа: " + gas +
+                "\nОриентировочная комиссия: " + eth(gas * price) + " ETH\nПеред подписью сверь комиссию в MetaMask.");
+            send.disabled = balance < gas * price;
+            if (send.disabled) show(el("status").textContent + "\nПо текущей оценке баланса недостаточно.");
+        } catch (error) { show(error.message); }
+        finally { check.disabled = false; }
+    };
+
+    send.onclick = async () => {
+        check.disabled = send.disabled = true;
+        let hash;
+        try {
+            await verifyWallet();
+            hash = await ethereum.request({ method:"eth_sendTransaction", params:[{ from, data }] });
+            link("Транзакция " + hash, "tx/" + hash);
+            show("Ожидаем включения в блок. Не отправляй повторно.");
+            let receipt;
+            for (let i=0; i<120 && !receipt; i++) {
+                await new Promise(resolve => setTimeout(resolve, 3000));
+                if (await wallet.eth.getChainId() !== 11155111n) throw new Error("Сеть изменилась.");
+                receipt = await web3.requestManager.send({method:"eth_getTransactionReceipt", params:[hash]});
+            }
+            if (!receipt) throw new Error("Квитанции пока нет. Проверь транзакцию в Etherscan.");
+            if (BigInt(receipt.status) !== 1n || !receipt.contractAddress) throw new Error("Деплой завершился ошибкой.");
+            const address = receipt.contractAddress;
+            link("Контракт " + address, "address/" + address);
+            if (await web3.eth.getCode(address) !== deployedBytecode) throw new Error("Байт-код отличается от сборки.");
+            const dao = new web3.eth.Contract(abi, address);
+            const actual = await dao.methods.getFounders().call();
+            if (actual.length !== 3) throw new Error("Проверь состав DAO.");
+            for (const [i,a] of founders.entries()) {
+                if (actual[i].toLowerCase() !== a.toLowerCase() ||
+                    await dao.methods.getVotingPower(a).call() !== BigInt(weights[i])) {
+                    throw new Error("Проверь адреса и распределение голосов.");
+                }
+            }
+            show("DAO развёрнута. Байт-код, учредители и голоса 40/35/25 проверены.");
+        } catch (error) {
+            show(error.message);
+            if (!hash) check.disabled = false;
+        }
+    };
+}
+init().catch(error => show(error.message));
+</script>
+</html>
