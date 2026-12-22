@@ -1,0 +1,156 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Голосования DAO</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/picnic@7.1.0/picnic.min.css"
+        integrity="sha384-v1z6igsPTyRDbi5o+gRfebiF45laQTyfvucMlEmzfyalawh17iTvBbICU08I7ksb" crossorigin="anonymous">
+  <link rel="stylesheet" href="styles.css">
+  <script type="module" src="app.js"></script>
+</head>
+<body>
+  <div id="snowfall" class="snowfall" aria-hidden="true"></div>
+  <header class="site-header">
+    <div class="page top-bar">
+      <a class="brand" href="#main"><span class="brand-initial">D<span class="santa-hat" aria-hidden="true"></span></span>AO</a>
+      <div class="wallet-bar">
+        <span class="badge">Sepolia</span>
+        <button type="button" id="connect">Подключить MetaMask</button>
+      </div>
+    </div>
+  </header>
+
+  <main class="page" id="main">
+    <div class="intro">
+      <div>
+        <h1>Голосования DAO</h1>
+        <p class="subtitle">Решения участников и передача голосов</p>
+      </div>
+      <button type="button" id="refresh" class="secondary">Обновить данные</button>
+    </div>
+
+    <section class="stats" aria-label="Состояние DAO">
+      <div><span>Учредители</span><strong id="founder-count">—</strong></div>
+      <div><span>Всего голосов</span><strong id="total-power">—</strong></div>
+      <div><span>Открытые голосования</span><strong id="open-count">—</strong></div>
+      <div><span>Заявки на передачу</span><strong id="transfer-count">—</strong></div>
+    </section>
+
+    <div class="context">
+      <p id="wallet-state">Кошелёк не подключён. Доступен просмотр данных DAO.</p>
+      <p class="details" id="block-state"></p>
+    </div>
+    <div id="notice" role="status" class="notice" hidden>
+      <span id="notice-text"></span> <a id="notice-link" target="_blank" rel="noopener noreferrer" hidden>Транзакция в Etherscan ↗</a>
+    </div>
+
+    <details class="proposal compact" id="deployment" hidden>
+      <summary>Контракт и развёртывание</summary>
+      <dl class="metadata">
+        <dt>Адрес DAO</dt><dd><a id="contract-link" target="_blank" rel="noopener noreferrer"></a>
+          <button type="button" class="secondary small" id="copy-contract">Копировать</button></dd>
+        <dt>Сеть</dt><dd id="chain-label"></dd>
+        <dt>Блок деплоя</dt><dd><a id="block-link" target="_blank" rel="noopener noreferrer"></a></dd>
+        <dt>Транзакция деплоя</dt><dd><a id="deploy-link" target="_blank" rel="noopener noreferrer"></a></dd>
+      </dl>
+    </details>
+    <details class="proposal compact" id="organization" hidden>
+      <summary>Участники DAO</summary>
+      <ul id="participants"></ul>
+    </details>
+
+    <div class="dao-controls">
+      <details id="create-proposal" class="proposal" hidden>
+        <summary>Создать голосование</summary>
+        <form>
+          <label for="question">Тема голосования</label>
+          <input id="question" name="description" maxlength="180" required>
+          <label for="choices">Варианты ответа, по одному на строку</label>
+          <textarea id="choices" name="options" rows="3" maxlength="1200" required></textarea>
+          <label for="duration">Срок голосования</label>
+          <select id="duration" name="duration">
+            <option value="600">10 минут</option>
+            <option value="3600" selected>1 час</option>
+            <option value="86400">1 день</option>
+            <option value="259200">3 дня</option>
+            <option value="604800">7 дней</option>
+          </select>
+          <button type="submit">Создать голосование</button>
+        </form>
+      </details>
+      <details id="request-transfer" class="proposal" hidden>
+        <summary>Передать голоса</summary>
+        <form>
+          <label for="recipient">Адрес нового учредителя</label>
+          <input id="recipient" name="recipient" placeholder="0x…" pattern="0x[0-9a-fA-F]{40}" autocomplete="off" spellcheck="false" required>
+          <label for="amount">Количество голосов</label>
+          <input id="amount" name="amount" inputmode="numeric" pattern="[1-9][0-9]*" maxlength="78" aria-describedby="available" required>
+          <p class="details" id="available"></p>
+          <button type="submit">Создать заявку</button>
+        </form>
+      </details>
+    </div>
+
+    <nav class="sections" aria-label="Разделы DAO">
+      <button type="button" data-section="vote" aria-pressed="true">Голосования</button>
+      <button type="button" data-section="transfer" aria-pressed="false">Передача голосов</button>
+    </nav>
+    <div class="list-header">
+      <div class="filters" role="group" aria-label="Фильтр по статусу">
+        <button type="button" data-filter="open" aria-pressed="true">Открытые</button>
+        <button type="button" data-filter="closed" aria-pressed="false">Завершённые</button>
+        <button type="button" data-filter="all" aria-pressed="false">Все</button>
+      </div>
+      <div class="list-fields">
+        <input type="search" id="search" aria-label="Поиск" placeholder="Поиск по теме или номеру">
+        <select id="sort" aria-label="Порядок записей">
+          <option value="new">Сначала новые</option>
+          <option value="old">Сначала старые</option>
+        </select>
+      </div>
+    </div>
+    <section id="proposals" aria-label="Записи DAO" aria-busy="true"></section>
+  </main>
+
+  <template id="proposal-template">
+    <article class="proposal entry">
+      <div class="entry-meta">
+        <span class="details entry-id"></span>
+        <span class="badge entry-status"></span>
+      </div>
+      <h2></h2>
+      <p class="details entry-detail"></p>
+      <p class="result" hidden></p>
+      <div class="progress-area" hidden>
+        <p class="progress-label"></p>
+        <progress max="100" value="0"></progress>
+      </div>
+      <form>
+        <fieldset hidden>
+          <legend>Варианты ответа</legend>
+          <div class="options"></div>
+        </fieldset>
+        <div class="vote-actions">
+          <button type="submit" hidden></button>
+          <button type="button" data-action="execute" hidden>Выполнить передачу</button>
+          <button type="button" data-action="cancel" class="secondary" hidden>Отменить заявку</button>
+          <p class="vote-status"></p>
+        </div>
+      </form>
+    </article>
+  </template>
+
+  <template id="option-template">
+    <div class="option">
+      <label class="option-label">
+        <input type="radio" name="option" required>
+        <span class="option-name"></span>
+      </label>
+      <span class="vote-count"></span>
+      <progress max="100" value="0" hidden></progress>
+    </div>
+  </template>
+</body>
+</html>
