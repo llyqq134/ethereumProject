@@ -1,11 +1,13 @@
 import {
   explorerUrl, getClient, sendAction, switchChain, waitForReceipt, wallet, walletAccounts, walletChain,
 } from './connection.js';
+import { createCarousel } from './carousel.js';
 import { loadDao, sameAddress } from './dao.js';
 import { addSnow, addressLink, count, flash, renderCard, shortAddress, updateDeadlines } from './view.js';
 
 const $ = (selector) => document.querySelector(selector);
 const list = $('#proposals');
+const carousel = createCarousel({ controls: $('#carousel-controls'), list, render: renderList });
 const search = $('#search');
 const sort = $('#sort');
 const connect = $('#connect');
@@ -112,12 +114,13 @@ function renderList() {
   });
   entries.sort((a, b) => sort.value === 'old' ? a.id - b.id : b.id - a.id);
 
+  const visible = carousel.visibleEntries(entries, state.section === 'vote' && state.filter === 'open' && !query);
   const active = document.activeElement;
   const activeKey = active.closest('.entry')?.dataset.key;
   list.replaceChildren();
-  if (entries.length) {
+  if (visible.length) {
     const ready = canUseWallet() && sameAddress(state.account, state.snapshot.account);
-    for (const entry of entries) {
+    for (const entry of visible) {
       const key = `${entry.kind}-${entry.id}`;
       const card = renderCard(entry, { ready, account: state.account, selection: state.selections.get(key) });
       list.append(card);
@@ -149,6 +152,7 @@ function renderList() {
 }
 
 function selectSection(section, filter = 'open', clearSearch = false) {
+  if (section !== state.section || filter !== state.filter) carousel.resetPosition();
   state.section = section;
   state.filter = filter;
   for (const button of document.querySelectorAll('[data-section]')) {
@@ -255,6 +259,7 @@ async function transact(method, args, success, section, button) {
     }
     if (method === 'vote' && button?.isConnected) flash(button);
     notify(success, { hash });
+    if (method === 'createProposal') carousel.resetPosition();
     await reload({ quiet: true });
     const { kind, id } = section;
     const entry = state.snapshot?.entries.find((item) => item.kind === kind && item.id === id);
@@ -306,7 +311,10 @@ for (const button of document.querySelectorAll('[data-filter]')) {
   button.addEventListener('click', () => selectSection(state.section, button.dataset.filter));
 }
 search.addEventListener('input', renderList);
-sort.addEventListener('change', renderList);
+sort.addEventListener('change', () => {
+  carousel.resetPosition();
+  renderList();
+});
 
 $('#copy-contract').addEventListener('click', async () => {
   try {
@@ -387,6 +395,7 @@ transferForm.addEventListener('submit', async (event) => {
 
 setInterval(() => {
   const expired = tick();
+  carousel.advanceIfDue(state.loading || state.sending || state.stale);
   const interval = expired ? 12000 : 45000;
   if (!document.hidden && !state.loading && !state.sending && Date.now() - state.checkedAt >= interval) {
     reload({ quiet: true });

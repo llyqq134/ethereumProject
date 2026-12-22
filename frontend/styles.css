@@ -366,3 +366,27 @@ button.small { padding: 0.18rem 0.6rem; font-size: 0.82rem; }
   .entry { padding: 0.85rem; }
   .list-fields select { flex: 1 1 auto; }
 }
+
+.carousel-controls, .carousel-navigation {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+.carousel-controls {
+  justify-content: space-between;
+  margin-top: 0.75rem;
+}
+.carousel-navigation #carousel-position {
+  min-width: 4.5rem;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+  color: #435d76;
+}
+.carousel-arrow {
+  min-width: 2.5rem;
+  padding: 0.06rem 0.55rem;
+  font-size: 1.4rem;
+  line-height: 1.42;
+}
+#proposals.is-carousel { touch-action: pan-y pinch-zoom; }

@@ -111,6 +111,15 @@
         </select>
       </div>
     </div>
+    <div id="carousel-controls" class="carousel-controls" role="group" aria-label="Просмотр открытых голосований" hidden>
+      <div class="carousel-navigation">
+        <button type="button" class="secondary carousel-arrow" id="carousel-previous" aria-label="Предыдущее голосование" aria-controls="proposals">‹</button>
+        <span id="carousel-position" aria-live="polite" aria-atomic="true"></span>
+        <button type="button" class="secondary carousel-arrow" id="carousel-next" aria-label="Следующее голосование" aria-controls="proposals">›</button>
+        <button type="button" class="secondary small" id="carousel-play" aria-label="Включить автопрокрутку" aria-controls="proposals">Автопрокрутка</button>
+      </div>
+      <button type="button" class="secondary small" id="carousel-mode" aria-controls="proposals">Показать списком</button>
+    </div>
     <section id="proposals" aria-label="Записи DAO" aria-busy="true"></section>
   </main>
 
