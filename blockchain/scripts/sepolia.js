@@ -1,5 +1,6 @@
 import { createServer } from "node:http";
 import { readFileSync, existsSync } from "node:fs";
+import { setTimeout as wait } from "node:timers/promises";
 import { Web3 } from "web3";
 
 // Запуск из blockchain: node scripts/sepolia.js
@@ -7,21 +8,43 @@ if (existsSync(".env")) process.loadEnvFile(".env");
 
 // Публичный адрес попадёт в браузер. Не указывайте здесь URL с ключом API.
 const rpc = process.env.SEPOLIA_PUBLIC_RPC_URL;
+
+// Повторяем только чтение при проверке RPC. Подпись и отправка остаются в MetaMask.
+async function readRpc(method, read) {
+    const retries = [5, 10, 20];
+    await wait(3000);
+    for (let attempt = 0; ; attempt++) {
+        try {
+            return await read();
+        } catch (error) {
+            const limited = error.statusCode === 429 || error.code === -32029 ||
+                error.cause?.code === -32029 || /too many requests/i.test(error.message);
+            if (!limited) throw error;
+            if (attempt === retries.length) {
+                throw new Error(method + ": лимит RPC сохраняется после 4 попыток. Повтори проверку позже.");
+            }
+            const delay = retries[attempt];
+            console.warn(method + ": провайдер ограничил частоту запросов. Повтор через " + delay + " с.");
+            await wait(delay * 1000);
+        }
+    }
+}
+
 async function checkRpc() {
     if (!rpc || !rpc.startsWith("https://")) throw new Error("Укажи HTTPS-адрес SEPOLIA_PUBLIC_RPC_URL в .env");
     const client = new Web3(rpc);
-    const version = await client.eth.getNodeInfo();
-    const chainId = await client.eth.getChainId();
+    const version = await readRpc("web3_clientVersion", () => client.eth.getNodeInfo());
+    const chainId = await readRpc("eth_chainId", () => client.eth.getChainId());
     console.log("Клиент:", version, "Chain ID:", String(chainId));
     if (chainId !== 11155111n) throw new Error("RPC подключён не к Sepolia");
     if (!version.startsWith("Geth/v1.")) throw new Error("RPC не подтвердил версию Geth 1.x");
-    const block = await client.eth.getBlock("latest");
+    const block = await readRpc("eth_getBlockByNumber", () => client.eth.getBlock("latest"));
     console.log("Блок:", String(block.number), "Хеш:", block.hash);
     console.log("Время UTC:", new Date(Number(block.timestamp) * 1000).toISOString());
     if (process.argv.includes("--balance")) {
         const address = process.env.FOUNDER_2;
         if (!Web3.utils.isAddress(address)) throw new Error("Проверь FOUNDER_2");
-        const balance = await client.eth.getBalance(address);
+        const balance = await readRpc("eth_getBalance", () => client.eth.getBalance(address));
         console.log("Баланс ч2:", Web3.utils.fromWei(balance, "ether"), "Sepolia ETH");
     }
 }
