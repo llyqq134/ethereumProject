@@ -330,7 +330,8 @@ button.small { padding: 0.18rem 0.6rem; font-size: 0.82rem; }
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 0.8rem;
 }
-.dao-controls form { display: grid; gap: 0.4rem; }
+.dao-controls form { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0.4rem; }
+.dao-controls input, .dao-controls textarea, .dao-controls select { box-sizing: border-box; min-width: 0; max-width: 100%; }
 .dao-controls form button { justify-self: start; margin-top: 0.35rem; }
 .dao-controls details { margin-bottom: 0; }
 .sections { position: static; display: flex; flex-wrap: wrap; gap: 0.55rem; margin-top: 1.4rem; background: transparent; padding: 0; height: auto; box-shadow: none; }

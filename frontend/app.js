@@ -253,7 +253,7 @@ async function transact(method, args, success, section, button) {
       notify('Сеть отклонила транзакцию. Данные DAO не изменились.', { error: true, hash });
       return;
     }
-    if (button?.isConnected) flash(button);
+    if (method === 'vote' && button?.isConnected) flash(button);
     notify(success, { hash });
     await reload({ quiet: true });
     const { kind, id } = section;
