@@ -390,3 +390,18 @@ button.small { padding: 0.18rem 0.6rem; font-size: 0.82rem; }
   line-height: 1.42;
 }
 #proposals.is-carousel { touch-action: pan-y pinch-zoom; }
+
+.vote-tools, .shared-vote {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.45rem 0.65rem;
+  margin-top: 0.8rem;
+}
+.vote-tools {
+  padding-top: 0.65rem;
+  border-top: 1px solid var(--border-blue);
+}
+.vote-tools [aria-pressed="true"] { color: #235d4a; background: #e2f2eb; }
+.copy-feedback:empty { display: none; }
+.vote-tools .copy-fallback { flex-basis: 100%; }

@@ -102,6 +102,7 @@
         <button type="button" data-filter="open" aria-pressed="true">Открытые</button>
         <button type="button" data-filter="closed" aria-pressed="false">Завершённые</button>
         <button type="button" data-filter="all" aria-pressed="false">Все</button>
+        <button type="button" data-filter="saved" aria-pressed="false">Избранное</button>
       </div>
       <div class="list-fields">
         <input type="search" id="search" aria-label="Поиск" placeholder="Поиск по теме или номеру">
@@ -119,6 +120,10 @@
         <button type="button" class="secondary small" id="carousel-play" aria-label="Включить автопрокрутку" aria-controls="proposals">Автопрокрутка</button>
       </div>
       <button type="button" class="secondary small" id="carousel-mode" aria-controls="proposals">Показать списком</button>
+    </div>
+    <div id="shared-vote" class="shared-vote" hidden>
+      <span>Голосование по ссылке</span>
+      <button type="button" id="back-to-votes" class="secondary small">К списку голосований</button>
     </div>
     <section id="proposals" aria-label="Записи DAO" aria-busy="true"></section>
   </main>
@@ -148,6 +153,12 @@
           <p class="vote-status"></p>
         </div>
       </form>
+      <div class="vote-tools" hidden>
+        <button type="button" class="secondary small" data-vote-tool="save" aria-pressed="false">В избранное</button>
+        <button type="button" class="secondary small" data-vote-tool="share">Скопировать ссылку</button>
+        <p class="copy-feedback details" role="status"></p>
+        <input class="copy-fallback" aria-label="Ссылка на голосование" readonly hidden>
+      </div>
     </article>
   </template>
 

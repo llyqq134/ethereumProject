@@ -3,6 +3,7 @@ import {
 } from './connection.js';
 import { createCarousel } from './carousel.js';
 import { loadDao, sameAddress } from './dao.js';
+import { createSavedVotes, readLinkedVote, voteLink } from './saved-votes.js';
 import { addSnow, addressLink, count, flash, renderCard, shortAddress, updateDeadlines } from './view.js';
 
 const $ = (selector) => document.querySelector(selector);
@@ -14,10 +15,11 @@ const connect = $('#connect');
 const refresh = $('#refresh');
 const proposalForm = $('#create-proposal form');
 const transferForm = $('#request-transfer form');
+const savedVotes = createSavedVotes(renderList);
 const state = {
   section: 'vote', filter: 'open', selections: new Map(), snapshot: null,
   account: undefined, chain: undefined, loading: false, sending: false, connecting: false,
-  generation: 0, walletGeneration: 0, checkedAt: 0, stale: false,
+  generation: 0, walletGeneration: 0, checkedAt: 0, stale: false, linkedVote: readLinkedVote(),
 };
 
 function notify(text = '', { error = false, hash } = {}) {
@@ -106,15 +108,22 @@ function renderOrganization() {
 
 function renderList() {
   const query = search.value.trim().toLowerCase();
+  const linked = state.linkedVote !== null;
+  $('#shared-vote').hidden = !linked;
+  for (const button of document.querySelectorAll('[data-filter]')) {
+    button.hidden = button.dataset.filter === 'saved' && state.section !== 'vote';
+    button.setAttribute('aria-pressed', String(!linked && button.dataset.filter === state.filter));
+  }
   const entries = (state.snapshot?.entries ?? []).filter((entry) => {
+    if (linked) return entry.kind === 'vote' && entry.id === state.linkedVote;
     const searchable = `${entry.title} #${entry.id} ${entry.from ?? ''} ${entry.to ?? ''}`.toLowerCase();
-    return entry.kind === state.section
-      && (state.filter === 'all' || entry.closed === (state.filter === 'closed'))
-      && searchable.includes(query);
+    if (entry.kind !== state.section || !searchable.includes(query)) return false;
+    if (state.filter === 'saved') return savedVotes.has(entry.id);
+    return state.filter === 'all' || entry.closed === (state.filter === 'closed');
   });
   entries.sort((a, b) => sort.value === 'old' ? a.id - b.id : b.id - a.id);
 
-  const visible = carousel.visibleEntries(entries, state.section === 'vote' && state.filter === 'open' && !query);
+  const visible = carousel.visibleEntries(entries, state.section === 'vote' && state.filter === 'open' && !query && !linked);
   const active = document.activeElement;
   const activeKey = active.closest('.entry')?.dataset.key;
   list.replaceChildren();
@@ -122,12 +131,15 @@ function renderList() {
     const ready = canUseWallet() && sameAddress(state.account, state.snapshot.account);
     for (const entry of visible) {
       const key = `${entry.kind}-${entry.id}`;
-      const card = renderCard(entry, { ready, account: state.account, selection: state.selections.get(key) });
+      const card = renderCard(entry, {
+        ready, account: state.account, selection: state.selections.get(key), saved: savedVotes.has(entry.id),
+      });
       list.append(card);
       if (key === activeKey) {
         const next = [...card.querySelectorAll('button, input')].find((element) => (
           element.tagName === active.tagName && element.type === active.type
           && element.dataset.action === active.dataset.action && element.value === active.value
+          && element.dataset.voteTool === active.dataset.voteTool
         ));
         next?.focus({ preventScroll: true });
       }
@@ -137,8 +149,12 @@ function renderList() {
     empty.className = 'empty';
     if (!state.snapshot) {
       empty.textContent = state.loading ? 'Загружаем данные DAO…' : 'Данные DAO пока недоступны.';
+    } else if (linked) {
+      empty.textContent = 'Голосование по этой ссылке не найдено.';
     } else if (query) {
       empty.textContent = 'По этому запросу ничего не найдено.';
+    } else if (state.filter === 'saved') {
+      empty.textContent = 'Здесь появятся голосования, добавленные в избранное.';
     } else if (state.section === 'transfer') {
       empty.textContent = 'В этой вкладке пока нет заявок.';
     } else {
@@ -151,15 +167,21 @@ function renderList() {
   tick();
 }
 
+function leaveLinkedVote() {
+  if (state.linkedVote === null) return;
+  state.linkedVote = null;
+  const url = new URL(location.href);
+  url.searchParams.delete('vote');
+  history.replaceState(null, '', url.href);
+}
+
 function selectSection(section, filter = 'open', clearSearch = false) {
+  leaveLinkedVote();
   if (section !== state.section || filter !== state.filter) carousel.resetPosition();
   state.section = section;
   state.filter = filter;
   for (const button of document.querySelectorAll('[data-section]')) {
     button.setAttribute('aria-pressed', String(button.dataset.section === section));
-  }
-  for (const button of document.querySelectorAll('[data-filter]')) {
-    button.setAttribute('aria-pressed', String(button.dataset.filter === filter));
   }
   if (clearSearch) search.value = '';
   search.placeholder = section === 'transfer' ? 'Поиск по номеру или адресу' : 'Поиск по теме или номеру';
@@ -190,6 +212,7 @@ async function reload({ quiet = false } = {}) {
   try {
     const client = await getClient();
     if (generation !== state.generation) return;
+    savedVotes.useContract(client.deployment.contractAddress);
     showDeployment(client.deployment);
     const snapshot = await loadDao(account);
     if (generation !== state.generation) return;
@@ -264,7 +287,8 @@ async function transact(method, args, success, section, button) {
     const { kind, id } = section;
     const entry = state.snapshot?.entries.find((item) => item.kind === kind && item.id === id);
     if (id !== undefined) state.selections.delete(`${kind}-${id}`);
-    selectSection(kind, entry?.closed ? 'closed' : 'open', true);
+    if (kind === 'vote' && state.linkedVote === id) renderList();
+    else selectSection(kind, entry?.closed ? 'closed' : 'open', true);
     return true;
   } catch (error) {
     if (!hash) {
@@ -310,7 +334,14 @@ for (const button of document.querySelectorAll('[data-section]')) {
 for (const button of document.querySelectorAll('[data-filter]')) {
   button.addEventListener('click', () => selectSection(state.section, button.dataset.filter));
 }
-search.addEventListener('input', renderList);
+search.addEventListener('input', () => {
+  leaveLinkedVote();
+  renderList();
+});
+$('#back-to-votes').addEventListener('click', () => {
+  selectSection('vote', 'open', true);
+  $('[data-filter="open"]').focus();
+});
 sort.addEventListener('change', () => {
   carousel.resetPosition();
   renderList();
@@ -348,6 +379,36 @@ list.addEventListener('click', (event) => {
   transact(execute ? 'executeVoteTransfer' : 'cancelVoteTransfer', [id],
     execute ? 'Передача выполнена. Состав DAO обновлён.' : 'Заявка отменена. Голоса освобождены.',
     { kind: 'transfer', id }, button);
+});
+
+list.addEventListener('click', async (event) => {
+  const button = event.target.closest('[data-vote-tool]');
+  if (!button) return;
+  const card = button.closest('.entry');
+  const id = Number(card.dataset.key.split('-')[1]);
+
+  if (button.dataset.voteTool === 'save') {
+    savedVotes.toggle(id);
+    renderList();
+    if (!card.isConnected && state.filter === 'saved' && document.activeElement === document.body) {
+      $('[data-filter="saved"]').focus();
+    }
+    return;
+  }
+
+  const url = voteLink(id);
+  const feedback = card.querySelector('.copy-feedback');
+  try {
+    await navigator.clipboard.writeText(url);
+    feedback.textContent = 'Ссылка скопирована.';
+  } catch {
+    const field = card.querySelector('.copy-fallback');
+    field.value = url;
+    field.hidden = false;
+    field.focus();
+    field.select();
+    feedback.textContent = 'Ссылка готова для копирования.';
+  }
 });
 
 proposalForm.addEventListener('submit', async (event) => {

@@ -108,6 +108,12 @@ export function renderCard(entry, context) {
   else voteDetails(card, entry, interactive, context.selection);
 
   const submit = card.querySelector('[type="submit"]');
+  if (!transfer) {
+    card.querySelector('.vote-tools').hidden = false;
+    const save = card.querySelector('[data-vote-tool="save"]');
+    save.setAttribute('aria-pressed', String(context.saved));
+    save.textContent = context.saved ? 'В избранном' : 'В избранное';
+  }
   submit.hidden = !interactive;
   submit.textContent = transfer ? 'Одобрить' : 'Проголосовать';
   card.querySelector('[data-action="execute"]').hidden = !(transfer && !entry.closed && entry.ready && context.ready);
