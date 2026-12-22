@@ -405,3 +405,21 @@ button.small { padding: 0.18rem 0.6rem; font-size: 0.82rem; }
 .vote-tools [aria-pressed="true"] { color: #235d4a; background: #e2f2eb; }
 .copy-feedback:empty { display: none; }
 .vote-tools .copy-fallback { flex-basis: 100%; }
+
+.deadline-list {
+  list-style: none;
+  padding: 0;
+  margin: 0.7rem 0 0.35rem;
+}
+.deadline-list li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 0.35rem 0.8rem;
+  padding-block: 0.5rem;
+  border-top: 1px solid #dce8f4;
+}
+.deadline-list li > div { min-width: 0; overflow-wrap: anywhere; }
+.deadline-list a { font-weight: 650; }
+.schedule-feedback:not(:empty) { margin-top: 0.4rem; color: #235d4a; }

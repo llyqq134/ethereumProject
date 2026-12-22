@@ -2,6 +2,7 @@ import {
   explorerUrl, getClient, sendAction, switchChain, waitForReceipt, wallet, walletAccounts, walletChain,
 } from './connection.js';
 import { createCarousel } from './carousel.js';
+import { createSchedule } from './calendar.js';
 import { loadDao, sameAddress } from './dao.js';
 import { createSavedVotes, readLinkedVote, voteLink } from './saved-votes.js';
 import { addSnow, addressLink, count, flash, renderCard, shortAddress, updateDeadlines } from './view.js';
@@ -9,6 +10,7 @@ import { addSnow, addressLink, count, flash, renderCard, shortAddress, updateDea
 const $ = (selector) => document.querySelector(selector);
 const list = $('#proposals');
 const carousel = createCarousel({ controls: $('#carousel-controls'), list, render: renderList });
+const schedule = createSchedule($('#deadlines'));
 const search = $('#search');
 const sort = $('#sort');
 const connect = $('#connect');
@@ -216,7 +218,7 @@ async function reload({ quiet = false } = {}) {
     showDeployment(client.deployment);
     const snapshot = await loadDao(account);
     if (generation !== state.generation) return;
-    state.snapshot = { ...snapshot, account, receivedAt: Date.now() };
+    state.snapshot = { ...snapshot, account, deployment: client.deployment, receivedAt: Date.now() };
     state.stale = false;
     if ($('#notice').dataset.readFailed) {
       delete $('#notice').dataset.readFailed;
@@ -234,6 +236,7 @@ async function reload({ quiet = false } = {}) {
     if (generation === state.generation) {
       state.loading = false;
       renderOrganization();
+      if (state.snapshot) schedule.render(state.snapshot, estimatedChainTime, state.stale);
       renderWallet();
       renderList();
     }
@@ -302,9 +305,13 @@ async function transact(method, args, success, section, button) {
   }
 }
 
+function estimatedChainTime() {
+  return state.snapshot.chainTime + Date.now() - state.snapshot.receivedAt;
+}
+
 function tick() {
   if (!state.snapshot) return;
-  return updateDeadlines(list, state.snapshot.chainTime + Date.now() - state.snapshot.receivedAt);
+  return updateDeadlines($('#main'), estimatedChainTime());
 }
 
 addSnow($('#snowfall'));

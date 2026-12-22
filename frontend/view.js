@@ -2,6 +2,7 @@ import { explorerUrl } from './connection.js';
 
 const numbers = new Intl.NumberFormat('ru-RU');
 const dates = new Intl.DateTimeFormat('ru-RU', { dateStyle: 'medium', timeStyle: 'short' });
+export const formatDeadline = (time) => dates.format(time);
 const percent = new Intl.NumberFormat('ru-RU', { maximumFractionDigits: 1 });
 export const count = (value) => numbers.format(value);
 export const shortAddress = (address) => `${address.slice(0, 6)}…${address.slice(-4)}`;
@@ -33,7 +34,7 @@ function voteDetails(card, entry, interactive, selection) {
   const detail = card.querySelector('.entry-detail');
   detail.append(`Проголосовали ${count(entry.votedCount)} из ${count(entry.eligible)} участников`);
   if (Number.isFinite(new Date(entry.deadline).getTime())) {
-    detail.append(` · Срок до ${dates.format(entry.deadline)}`);
+    detail.append(` · Срок до ${formatDeadline(entry.deadline)}`);
     if (!entry.closed) {
       const timer = document.createElement('span');
       timer.dataset.deadline = entry.deadline;
