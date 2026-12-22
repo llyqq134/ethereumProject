@@ -70,14 +70,14 @@ async function createClient() {
     throw new Error('Проверьте параметры развёртывания в dao.sepolia.json.');
   }
   const provider = new window.Web3.providers.HttpProvider(publicRpc);
-  // При ограничении запросов OnFinality повторяем только чтение через dRPC.
+  // При сетевой ошибке Chrome или ограничении запросов OnFinality повторяем только чтение через dRPC.
   const backup = new window.Web3.providers.HttpProvider('https://sepolia.drpc.org');
   const request = provider.request.bind(provider);
   provider.request = async (payload, ...options) => {
     try {
       return await request(payload, ...options);
     } catch (error) {
-      if (error.statusCode !== 429 || !/^(web3_clientVersion|eth_(call|get|chainId|blockNumber))/.test(payload.method)) {
+      if ((error.statusCode !== 429 && error.message !== 'Failed to fetch') || !/^(web3_clientVersion|eth_(call|get|chainId|blockNumber))/.test(payload.method)) {
         throw error;
       }
       return backup.request(payload, ...options);
