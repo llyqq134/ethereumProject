@@ -3,13 +3,10 @@ import { readFileSync, existsSync } from "node:fs";
 import { setTimeout as wait } from "node:timers/promises";
 import { Web3 } from "web3";
 
-// Запуск из blockchain: node scripts/sepolia.js
 if (existsSync(".env")) process.loadEnvFile(".env");
 
-// Публичный адрес попадёт в браузер. Не указывайте здесь URL с ключом API.
 const rpc = process.env.SEPOLIA_PUBLIC_RPC_URL;
 
-// Повторяем только чтение при проверке RPC. Подпись и отправка остаются в MetaMask.
 async function readRpc(method, read) {
     const retries = [5, 10, 20];
     await wait(3000);
@@ -78,7 +75,6 @@ async function start() {
 
     await checkRpc();
 
-    // Сервер отдаёт только страницу, локальную библиотеку и публичные данные DAO.
     const files = new Map([
         ["/", ["text/html", readFileSync(new URL("./sepolia.html", import.meta.url))]],
         ["/web3.js", ["text/javascript", readFileSync("node_modules/web3/dist/web3.min.js")]],
