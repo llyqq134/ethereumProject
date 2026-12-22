@@ -339,6 +339,7 @@ button.small { padding: 0.18rem 0.6rem; font-size: 0.82rem; }
 .list-header { margin-top: 0.65rem; }
 .list-fields input, .list-fields select { width: auto; margin: 0; }
 .list-fields input { min-width: 16rem; }
+.list-fields select { min-width: 10.1rem; padding-right: 1.65rem; }
 .entry h2 { margin: 0.45rem 0 0.25rem; overflow-wrap: anywhere; }
 .entry-detail { overflow-wrap: anywhere; }
 .progress-area { margin-top: 0.8rem; }
@@ -355,7 +356,7 @@ button.small { padding: 0.18rem 0.6rem; font-size: 0.82rem; }
   .stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .list-fields { width: 100%; }
   .list-fields input { flex: 1 1 12rem; min-width: 0; }
-  .list-fields select { max-width: 100%; }
+  .list-fields select { min-width: 0; max-width: 100%; }
 }
 @media (max-width: 36rem) {
   .dao-controls { grid-template-columns: minmax(0, 1fr); gap: 0; }
