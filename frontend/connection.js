@@ -1,4 +1,4 @@
-const publicRpc = 'https://ethereum-sepolia-rpc.publicnode.com';
+const publicRpc = 'https://eth-sepolia.api.onfinality.io/public';
 const explorer = 'https://sepolia.etherscan.io';
 const sep = 11155111;
 export const wallet = window.ethereum?.providers?.find((provider) => provider.isMetaMask)
@@ -70,6 +70,19 @@ async function createClient() {
     throw new Error('Проверьте параметры развёртывания в dao.sepolia.json.');
   }
   const provider = new window.Web3.providers.HttpProvider(publicRpc);
+  // При ограничении запросов OnFinality повторяем только чтение через dRPC.
+  const backup = new window.Web3.providers.HttpProvider('https://sepolia.drpc.org');
+  const request = provider.request.bind(provider);
+  provider.request = async (payload, ...options) => {
+    try {
+      return await request(payload, ...options);
+    } catch (error) {
+      if (error.statusCode !== 429 || !/^(web3_clientVersion|eth_(call|get|chainId|blockNumber))/.test(payload.method)) {
+        throw error;
+      }
+      return backup.request(payload, ...options);
+    }
+  };
   const web3 = new window.Web3(provider);
   const [chainId, code] = await Promise.all([
     web3.eth.getChainId(),
